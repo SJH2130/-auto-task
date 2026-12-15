@@ -10,9 +10,26 @@ public class Agent extends AccessibilityService {
  public void onAccessibilityEvent(AccessibilityEvent e){}
  void stop(SharedPreferences p,String s){p.edit().putBoolean("execute",false).putBoolean("ready",false).putString("state",s).apply();}
  void collect(AccessibilityNodeInfo a,Set<String> labels){if(a==null)return;if(a.isVisibleToUser()){if(a.getText()!=null)labels.add(a.getText().toString());if(a.getContentDescription()!=null)labels.add(a.getContentDescription().toString());}for(int i=0;i<a.getChildCount();i++)collect(a.getChild(i),labels);}
+ void observeCharges(SharedPreferences p){
+ if(!p.getBoolean("armed",false))return;
+ AccessibilityNodeInfo root=getRootInActiveWindow();
+ if(root==null||!"com.nextbillion.groww".contentEquals(root.getPackageName()))return;
+ Set<String> labels=new HashSet<>();collect(root,labels);
+ if(!labels.contains("Today's activity")&&!labels.contains("Today’s activity"))return;
+ List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByText("Blocked for charges");
+ if(nodes.size()!=1)return;
+ AccessibilityNodeInfo label=nodes.get(0);
+ if(!label.isVisibleToUser()||!"Blocked for charges".contentEquals(label.getText()==null?"":label.getText()))return;
+ AccessibilityNodeInfo parent=label.getParent();if(parent==null)return;
+ Set<String> row=new HashSet<>();collect(parent,row);
+ java.math.BigDecimal amount=null;
+ for(String v:row){java.math.BigDecimal a=ChargeLimit.parse(v);if(a!=null){if(amount!=null)return;amount=a;}}
+ if(amount==null)return;
+ p.edit().putString("charges",amount.toPlainString()).putLong("chargeTime",System.currentTimeMillis()).putBoolean("chargeExceeded",ChargeLimit.exceeded(amount)).putString("state",ChargeLimit.exceeded(amount)?"Charges exceeded; verify positions before locking":"Charges within limit").apply();
+ }
  void check(){
  SharedPreferences p=getSharedPreferences("task",0);Main.reset(p);
- if(!p.getBoolean("execute",false))return;
+ if(!p.getBoolean("execute",false)){observeCharges(p);return;}
  if(System.currentTimeMillis()>p.getLong("deadline",0)){stop(p,"Lock not verified; check Groww");return;}
  android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(k.isKeyguardLocked()){stop(p,"Phone locked; action stopped");return;}
  AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||!"com.nextbillion.groww".contentEquals(root.getPackageName()))return;

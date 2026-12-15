@@ -1,0 +1,8 @@
+package com.autotask;
+import android.app.*;import android.os.*;import android.content.*;import android.widget.*;import java.time.*;
+public class Discipline extends Activity {
+ SharedPreferences p; TextView status; Button done; Handler h=new Handler();
+ void refresh(){String day=LocalDate.now(ZoneId.of("Asia/Kolkata")).toString();if(!day.equals(p.getString("day","")))p.edit().putString("day",day).putInt("count",0).apply();int n=p.getInt("count",0);status.setText(n+" / 3 completed trades\n\n"+(n>=3?"STOP TRADING TODAY\nManually activate Groww F&O lock after checking positions and orders.":"Discipline mode: wait for your setup.\nRecord only a fully closed trade."));done.setEnabled(n<3);}
+ public void onCreate(Bundle b){super.onCreate(b);p=getSharedPreferences("discipline",0);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(40,64,40,32);setContentView(l);TextView title=new TextView(this);title.setText("AUTO TASK V3 • DISCIPLINE");title.setTextSize(24);l.addView(title);status=new TextView(this);status.setTextSize(22);l.addView(status);done=new Button(this);done.setText("Record completed trade");l.addView(done);done.setOnClickListener(v->{refresh();if(p.getInt("count",0)<3)p.edit().putInt("count",p.getInt("count",0)+1).apply();refresh();});TextView note=new TextView(this);note.setText("Manual counter only. No Groww monitoring, automatic lock or sensitive permissions. Resets at midnight IST.");l.addView(note);refresh();h.post(tick);}
+ Runnable tick=new Runnable(){public void run(){refresh();h.postDelayed(this,1000);}};protected void onDestroy(){h.removeCallbacks(tick);super.onDestroy();}
+}

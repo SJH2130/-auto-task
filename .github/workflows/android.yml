@@ -27,8 +27,8 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug --no-daemon
-      - run: cp app/build/outputs/apk/debug/app-debug.apk AUTO-TASK-V2.apk
+      - run: cp app/build/outputs/apk/debug/app-debug.apk SJH2130.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: AUTO-TASK-V2
-          path: AUTO-TASK-V2.apk
+          name: SJH2130
+          path: SJH2130.apk

@@ -1,0 +1,2 @@
+# Auto Task V2
+Experimental notification-based Android prototype. No Groww API. Configure verified execution regex (four groups: unique fill ID, side, F&O instrument, executed quantity), exact screen labels and success text. Start flat with no pending orders or untracked trades. Notifications may be missed. No independent position verification or swipe support; do not rely on this as a hard trading limit. No credentials or personal data should be committed.

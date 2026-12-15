@@ -1,9 +1,34 @@
 package com.autotask;
-import android.accessibilityservice.*;import android.view.accessibility.*;import android.os.*;import android.content.*;import java.util.*;
+import android.accessibilityservice.*;import android.view.accessibility.*;import android.os.*;import android.content.*;import android.graphics.*;import java.util.*;
 public class Agent extends AccessibilityService {
- static boolean connected=false; Handler h=new Handler(Looper.getMainLooper()); final Runnable tick=new Runnable(){public void run(){check();h.postDelayed(this,1000);}};
- public void onServiceConnected(){connected=true;h.post(tick); } public void onDestroy(){connected=false;h.removeCallbacks(tick);super.onDestroy();}public void onInterrupt(){} public void onAccessibilityEvent(AccessibilityEvent e){}
- void stop(SharedPreferences p,String s){p.edit().putBoolean("execute",false).putString("state",s).apply();}
- void check(){SharedPreferences p=getSharedPreferences("task",0);Main.reset(p);if(p.getBoolean("ready",false)&&p.getBoolean("armed",false)&&!p.getBoolean("execute",false)){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(k.isKeyguardLocked())return;Intent i=getPackageManager().getLaunchIntentForPackage("com.nextbillion.groww");if(i==null){stop(p,"Groww unavailable");p.edit().putBoolean("ready",false).apply();return;}p.edit().putBoolean("ready",false).putBoolean("armed",false).putBoolean("execute",true).putInt("step",0).putLong("deadline",System.currentTimeMillis()+60000).apply();try{i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);startActivity(i);}catch(Exception e){stop(p,"Cannot open Groww");}return;}if(!p.getBoolean("execute",false))return;if(System.currentTimeMillis()>p.getLong("deadline",0)){stop(p,"Lock not verified • manual action required");return;}AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||!"com.nextbillion.groww".contentEquals(root.getPackageName()))return;String[] steps=p.getString("steps","").split("\\n");int n=p.getInt("step",0);if(n>=steps.length){if(matches(root,p.getString("verify","")).size()==1)stop(p,"Success message observed • verify broker lock");return;}String label=steps[n].trim();if(label.isEmpty()){stop(p,"Invalid step");return;}List<AccessibilityNodeInfo> found=matches(root,label);if(found.size()!=1)return;AccessibilityNodeInfo a=found.get(0);for(int j=0;a!=null&&j<4;j++,a=a.getParent()){if(a.isClickable()&&a.isEnabled()){if(a.performAction(AccessibilityNodeInfo.ACTION_CLICK))p.edit().putInt("step",n+1).apply();return;}}}
- List<AccessibilityNodeInfo> matches(AccessibilityNodeInfo root,String s){List<AccessibilityNodeInfo> out=new ArrayList<>();if(s.isEmpty())return out;for(AccessibilityNodeInfo a:root.findAccessibilityNodeInfosByText(s)){if(a.isVisibleToUser()&&(s.contentEquals(a.getText()==null?"":a.getText())||s.contentEquals(a.getContentDescription()==null?"":a.getContentDescription())))out.add(a);}return out;}
+ static boolean connected=false;
+ Handler h=new Handler(Looper.getMainLooper());
+ final Runnable tick=new Runnable(){public void run(){check();h.postDelayed(this,500);}};
+ public void onServiceConnected(){connected=true;h.post(tick);}
+ public void onDestroy(){connected=false;h.removeCallbacks(tick);super.onDestroy();}
+ public void onInterrupt(){getSharedPreferences("task",0).edit().putBoolean("execute",false).apply();}
+ public void onAccessibilityEvent(AccessibilityEvent e){}
+ void stop(SharedPreferences p,String s){p.edit().putBoolean("execute",false).putBoolean("ready",false).putString("state",s).apply();}
+ void collect(AccessibilityNodeInfo a,Set<String> labels){if(a==null)return;if(a.isVisibleToUser()){if(a.getText()!=null)labels.add(a.getText().toString());if(a.getContentDescription()!=null)labels.add(a.getContentDescription().toString());}for(int i=0;i<a.getChildCount();i++)collect(a.getChild(i),labels);}
+ void check(){
+ SharedPreferences p=getSharedPreferences("task",0);Main.reset(p);
+ if(!p.getBoolean("execute",false))return;
+ if(System.currentTimeMillis()>p.getLong("deadline",0)){stop(p,"Lock not verified; check Groww");return;}
+ android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(k.isKeyguardLocked()){stop(p,"Phone locked; action stopped");return;}
+ AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||!"com.nextbillion.groww".contentEquals(root.getPackageName()))return;
+ Set<String> labels=new HashSet<>();collect(root,labels);
+ LockScreen.State state=LockScreen.classify("com.nextbillion.groww",labels);
+ if(state==LockScreen.State.LOCKED){stop(p,"Groww confirmed F&O locked until 11:59 PM");return;}
+ if(state!=LockScreen.State.ACTIVATION||p.getBoolean("swiped",false))return;
+ if(!p.getBoolean("flatConfirmed",false)){stop(p,"Positions and pending orders not verified");return;}
+ List<AccessibilityNodeInfo> nodes=root.findAccessibilityNodeInfosByText("Slide to lock F&O");
+ AccessibilityNodeInfo slider=null;
+ for(AccessibilityNodeInfo n:nodes)if(n.isVisibleToUser()&&("Slide to lock F&O".contentEquals(n.getText()==null?"":n.getText())||"Slide to lock F&O".contentEquals(n.getContentDescription()==null?"":n.getContentDescription()))){if(slider!=null){stop(p,"Ambiguous slider");return;}slider=n;}
+ if(slider==null)return;
+ Rect b=new Rect();slider.getBoundsInScreen(b);Rect screen=new Rect();root.getBoundsInScreen(screen);
+ if(b.width()<screen.width()*0.55||b.height()<24||b.height()>screen.height()*0.2||!screen.contains(b)){stop(p,"Slider bounds not verified");return;}
+ Path path=new Path();path.moveTo(b.left+b.height()/2f,b.exactCenterY());path.lineTo(b.right-b.height()/2f,b.exactCenterY());
+ p.edit().putBoolean("swiped",true).apply();
+ if(!dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,650)).build(),new GestureResultCallback(){public void onCancelled(GestureDescription g){stop(p,"Swipe cancelled; verify manually");}},h))stop(p,"Swipe unavailable");
+ }
 }

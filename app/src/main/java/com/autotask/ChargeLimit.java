@@ -1,7 +1,7 @@
 package com.autotask;
 import java.math.BigDecimal;
 public final class ChargeLimit {
- public static final BigDecimal LIMIT=new BigDecimal("195.00");
+ public static final BigDecimal LIMIT=new BigDecimal("185.00");
  public static BigDecimal parse(String value){
  if(value==null)return null;
  String s=value.trim().replace("₹","").replace(",","").trim();
